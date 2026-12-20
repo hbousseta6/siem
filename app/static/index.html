@@ -4,39 +4,47 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Mini SIEM - Surveillance des connexions</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
   <!-- Écran de connexion -->
   <section id="ecran-connexion" class="connexion">
     <form id="form-connexion" class="carte carte-connexion" autocomplete="off">
-      <div class="logo">🛡️ Mini SIEM</div>
-      <p class="sous-titre">Analyse des journaux de connexion</p>
+      <div class="logo"><svg class="marque" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="2.5" width="19" height="19" rx="2" fill="none" stroke="#8d9bab" stroke-width="1.6"/><path d="M6.5 8h11M6.5 16h7" stroke="#8d9bab" stroke-width="1.6" stroke-linecap="round"/><path d="M6.5 12h11" stroke="#e3a23b" stroke-width="2.4" stroke-linecap="round"/></svg>Mini SIEM</div>
+      <p class="sous-titre">Surveillance des connexions aux serveurs</p>
       <label>Identifiant<input name="login" required maxlength="30" autofocus></label>
       <label>Mot de passe<input name="motDePasse" type="password" required maxlength="72"></label>
       <button type="submit" class="btn btn-primaire">Se connecter</button>
       <p id="erreur-connexion" class="erreur" role="alert"></p>
+      <p class="aide">Accès réservé aux analystes et administrateurs. Après 5 essais incorrects, le compte est verrouillé.</p>
     </form>
+    <p class="pied-connexion">Projet de bases de données NoSQL — EMSI Rabat, 2026–2027</p>
   </section>
 
   <!-- Application -->
   <div id="application" class="masque">
     <aside class="menu">
-      <div class="logo">🛡️ Mini SIEM</div>
+      <div class="logo"><svg class="marque" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="2.5" width="19" height="19" rx="2" fill="none" stroke="#8d9bab" stroke-width="1.6"/><path d="M6.5 8h11M6.5 16h7" stroke="#8d9bab" stroke-width="1.6" stroke-linecap="round"/><path d="M6.5 12h11" stroke="#e3a23b" stroke-width="2.4" stroke-linecap="round"/></svg>Mini SIEM</div>
       <nav id="nav">
+        <p class="groupe">Surveillance</p>
         <a href="#tableau-de-bord" data-page="tableau-de-bord">Tableau de bord</a>
         <a href="#alertes" data-page="alertes">Alertes</a>
+        <p class="groupe">Enquête</p>
         <a href="#logs" data-page="logs">Recherche de logs</a>
         <a href="#ips" data-page="ips">IP suspectes</a>
+        <p class="groupe">Détection</p>
         <a href="#serveurs" data-page="serveurs">Serveurs</a>
         <a href="#regles" data-page="regles">Règles de détection</a>
         <a href="#ia" data-page="ia">Module IA</a>
+        <p class="groupe admin-seul">Administration</p>
         <a href="#utilisateurs" data-page="utilisateurs" class="admin-seul">Utilisateurs</a>
         <a href="#journal" data-page="journal" class="admin-seul">Journal des accès</a>
       </nav>
       <div class="profil">
         <div id="profil-nom"></div>
         <span id="profil-role" class="badge"></span>
+        <a href="#mot-de-passe" data-page="mot-de-passe" class="lien-profil">Changer mon mot de passe</a>
         <button id="btn-deconnexion" class="btn btn-lien">Se déconnecter</button>
       </div>
     </aside>

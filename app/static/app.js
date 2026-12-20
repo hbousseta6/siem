@@ -82,11 +82,12 @@ function demarrer() {
 
 // ------------------------------------------------------------------ routage
 const PAGES = { "tableau-de-bord": pageTableauDeBord, alertes: pageAlertes, logs: pageLogs, ips: pageIps,
-                serveurs: pageServeurs, regles: pageRegles, ia: pageIA, utilisateurs: pageUtilisateurs, journal: pageJournal };
+                serveurs: pageServeurs, regles: pageRegles, ia: pageIA, utilisateurs: pageUtilisateurs, journal: pageJournal,
+                "mot-de-passe": pageMotDePasse };
 async function router() {
   if (!etat.jeton) return;
   const nom = (location.hash.slice(1).split("?")[0]) || "tableau-de-bord";
-  document.querySelectorAll("#nav a").forEach(a => a.classList.toggle("actif", a.dataset.page === nom));
+  document.querySelectorAll("#nav a, .profil a[data-page]").forEach(a => a.classList.toggle("actif", a.dataset.page === nom));
   contenu.innerHTML = '<p class="vide">Chargement…</p>';
   try { await (PAGES[nom] || pageTableauDeBord)(); }
   catch (err) { contenu.innerHTML = `<div class="carte erreur">${esc(err.message)}</div>`; }
@@ -139,7 +140,7 @@ function histogramme(donnees, series) {
     });
     svg += `<g class="axe"><text x="${x + lb / 2}" y="${H - 8}" text-anchor="middle">${esc(d.etiquette)}</text></g>`;
   });
-  svg += `<line x1="${mg}" x2="${L}" y1="${H - mb}" y2="${H - mb}" stroke="#bbb"/></svg>`;
+  svg += `<line x1="${mg}" x2="${L}" y1="${H - mb}" y2="${H - mb}" stroke="#3b4a5b"/></svg>`;
   const legende = series.length > 1
     ? `<div class="legende">${series.map(s => `<span style="--c:${s.couleur}">${esc(s.libelle)}</span>`).join("")}</div>` : "";
   return legende + `<div class="graphique">${svg}</div>`;
@@ -158,12 +159,12 @@ async function pageTableauDeBord() {
     <h1>Tableau de bord</h1>
     <p class="sous-texte">Période : 7 jours jusqu'au ${esc(fmtDate(d.reference))}</p>
     <div class="grille g-kpi">
-      <div class="carte kpi"><div class="valeur">${k.alertesOuvertes}</div><div class="libelle">Alertes ouvertes</div></div>
-      <div class="carte kpi"><div class="valeur" style="color:var(--critique)">${k.alertesCritiquesOuvertes}</div><div class="libelle">⚠ Critiques ouvertes</div></div>
-      <div class="carte kpi"><div class="valeur">${k.mesAlertes}</div><div class="libelle">Mes alertes en cours</div></div>
-      <div class="carte kpi"><div class="valeur">${k.ipsBloquees}</div><div class="libelle">IP bloquées</div></div>
+      <a class="carte kpi" href="#alertes"><div class="valeur">${k.alertesOuvertes}</div><div class="libelle">Alertes ouvertes</div></a>
+      <a class="carte kpi kpi-critique" href="#alertes?severite=CRITIQUE"><div class="valeur">${k.alertesCritiquesOuvertes}</div><div class="libelle">Critiques ouvertes</div></a>
+      <a class="carte kpi" href="#alertes?statut=EN_COURS&mes=1"><div class="valeur">${k.mesAlertes}</div><div class="libelle">Mes alertes en cours</div></a>
+      <a class="carte kpi" href="#ips"><div class="valeur">${k.ipsBloquees}</div><div class="libelle">IP bloquées</div></a>
       <div class="carte kpi"><div class="valeur">${k.mttrHeures ?? "—"} h</div><div class="libelle">Temps moyen de résolution</div></div>
-      <div class="carte kpi"><div class="valeur">${k.serveursSurveilles}</div><div class="libelle">Serveurs surveillés</div></div>
+      <a class="carte kpi" href="#serveurs"><div class="valeur">${k.serveursSurveilles}</div><div class="libelle">Serveurs surveillés</div></a>
     </div>
     <div class="grille g-2">
       <div class="carte"><h2>Connexions par jour (Cassandra)</h2>
@@ -202,6 +203,9 @@ async function pageAlertes() {
     </form>
     <div class="carte"><div id="liste-alertes"></div></div>`;
   const form = $("#filtres-alertes");
+  if (params.get("statut")) form.statut.value = params.get("statut");
+  if (params.get("severite")) form.severite.value = params.get("severite");
+  if (params.get("mes")) form.mes.checked = true;
   const charger = async (page = 1) => {
     const f = new FormData(form);
     const q = new URLSearchParams({ page, taille: 20 });
@@ -211,7 +215,7 @@ async function pageAlertes() {
     const pages = Math.max(1, Math.ceil(r.total / 20));
     $("#liste-alertes").innerHTML = `
       <table><thead><tr><th>Date</th><th>Sévérité</th><th>Alerte</th><th>Serveur</th><th>IP</th><th>Risque</th><th>Statut</th></tr></thead><tbody>
-      ${r.alertes.map(a => `<tr class="cliquable" data-id="${esc(a._id)}">
+      ${r.alertes.map(a => `<tr class="cliquable${a.severite === "CRITIQUE" && a.statut === "NOUVELLE" ? " a-traiter" : ""}" data-id="${esc(a._id)}" tabindex="0">
         <td>${fmtDate(a.dateCreation)}</td><td>${badgeSev(a.severite)}</td><td>${esc(a.titre)}<br><small class="sous-texte">${esc(a.regle.code)} · ${a.nbEvenements} événement(s)</small></td>
         <td>${esc(a.serveurNom)}</td><td class="mono">${esc(a.ipSource)}</td><td>${a.scoreRisque}</td><td>${badgeSt(a.statut)}</td></tr>`).join("")
         || '<tr><td colspan="7" class="vide">Aucune alerte</td></tr>'}
@@ -226,6 +230,10 @@ async function pageAlertes() {
     if (b) return charger(Number(b.dataset.page));
     const tr = e.target.closest("tr[data-id]");
     if (tr) ouvrirAlerte(tr.dataset.id, () => charger());
+  });
+  $("#liste-alertes").addEventListener("keydown", e => {
+    const tr = e.target.closest("tr[data-id]");
+    if (tr && e.key === "Enter") ouvrirAlerte(tr.dataset.id, () => charger());
   });
   await charger();
 }
@@ -247,7 +255,7 @@ async function ouvrirAlerte(id, rafraichir) {
       <div><span>Règle</span>${esc(a.regle.code)} — ${esc(a.regle.nom)}</div>
       <div><span>Score de risque</span>${a.scoreRisque} / 100</div>
       <div><span>Serveur</span>${esc(a.serveur?.nomHote)} (${esc(a.serveur?.criticite)}, ${esc(a.serveur?.environnement)})</div>
-      <div><span>IP source</span><span class="mono">${esc(a.ipSource)}</span>${a.ipSuspecte ? ` ⚠ réputation ${a.ipSuspecte.scoreReputation}${a.ipSuspecte.bloquee ? " (bloquée)" : ""}` : ""}</div>
+      <div><span>IP source</span><span class="mono">${esc(a.ipSource)}</span>${a.ipSuspecte ? `<small class="sous-texte" style="display:block">Réputation ${a.ipSuspecte.scoreReputation}${a.ipSuspecte.bloquee ? ", bloquée" : ""}</small>` : ""}</div>
       <div><span>Analyste</span>${a.analyste ? esc(a.analyste.prenom + " " + a.analyste.nom) : "Non affectée"}</div>
       ${a.dateCloture ? `<div><span>Clôturée le</span>${fmtDate(a.dateCloture)}</div>` : ""}
     </div>
@@ -357,7 +365,7 @@ async function pageIps() {
     <div class="carte" id="table-ips"><table><thead><tr><th>IP</th><th>Pays</th><th>Score</th><th>Motif</th><th>Origine</th><th>Expire le</th><th>État</th>${estAdmin() ? "<th></th>" : ""}</tr></thead><tbody>
     ${ips.map(i => `<tr><td class="mono">${esc(i.adresseIP)}</td><td>${esc(i.pays || "")}</td><td>${Math.round(i.scoreReputation)}</td><td>${esc(i.motif)}</td>
       <td><span class="badge">${esc(i.origine)}</span></td><td>${fmtDate(i.dateExpiration)}</td>
-      <td>${i.bloquee ? '<span class="badge st-ECHEC">⛔ Bloquée</span>' : '<span class="badge">Surveillée</span>'}</td>
+      <td>${i.bloquee ? '<span class="badge st-ECHEC">Bloquée</span>' : '<span class="badge">Surveillée</span>'}</td>
       ${estAdmin() ? `<td><button class="btn btn-petit" data-bloquer="${esc(i._id)}" data-etat="${!i.bloquee}">${i.bloquee ? "Débloquer" : "Bloquer"}</button>
         <button class="btn btn-petit btn-danger" data-suppr="${esc(i._id)}">Supprimer</button></td>` : ""}</tr>`).join("")}
     </tbody></table></div>`;
@@ -384,7 +392,7 @@ async function pageServeurs() {
   contenu.innerHTML = `
     <h1>Serveurs surveillés</h1>
     ${estAdmin() ? `<form class="carte formulaire" id="f-serveur-ajout" style="margin-bottom:16px">
-      <label>Nom d'hôte<input name="nomHote" required pattern="[a-z0-9-]{3,50}" placeholder="srv-app-01"></label>
+      <label>Nom d'hôte<input name="nomHote" required pattern="[a-z0-9\\-]{3,50}" placeholder="srv-app-01"></label>
       <label>Adresse IP<input name="adresseIP" required placeholder="10.10.9.10"></label>
       <label>Système<input name="systemeExploitation" required value="Ubuntu Server 24.04"></label>
       <label>Environnement<select name="environnement"><option>PRODUCTION</option><option>PREPRODUCTION</option><option>TEST</option></select></label>
@@ -461,7 +469,7 @@ async function pageIA() {
     </div>
     <div class="carte"><h2>Historique des modèles</h2><table><thead><tr><th>Version</th><th>Algorithme</th><th>Entraîné le</th><th>Logs</th><th>Seuil</th><th>Précision</th><th>Commentaire</th><th>Actif</th></tr></thead><tbody>
       ${modeles.map(m => `<tr><td><b>${esc(m.version)}</b></td><td>${esc(m.algorithme)}</td><td>${fmtDate(m.dateEntrainement)}</td><td>${m.nbLogsEntrainement ?? "—"}</td><td>${m.seuilAnomalie}</td>
-        <td>${m.precision ?? "—"}</td><td>${esc(m.commentaire || "")}</td><td>${m.actif ? "✔" : ""}</td></tr>`).join("")}
+        <td>${m.precision ?? "—"}</td><td>${esc(m.commentaire || "")}</td><td>${m.actif ? "Actif" : ""}</td></tr>`).join("")}
     </tbody></table></div>`;
   const chargerScores = async jour => {
     const s = await api("/api/ia/scores?limite=15&jour=" + jour);
@@ -507,7 +515,7 @@ async function pageUtilisateurs() {
       <td><span class="badge">${esc(u.role)}</span></td><td>${u.niveau ? "N" + u.niveau + " · " + esc(u.specialite) : "—"}</td>
       <td>${fmtDate(u.derniereConnexion)}</td><td>${u.tentativesEchouees}</td>
       <td>${u.login === etat.utilisateur.login ? "Vous" : `<button class="btn btn-petit ${u.actif ? "btn-danger" : ""}" data-compte="${esc(u._id)}" data-actif="${!u.actif}">${u.actif ? "Désactiver" : "Réactiver"}</button>`}
-        ${u.actif ? "" : ' <span class="badge st-ECHEC">🔒 Verrouillé</span>'}</td></tr>`).join("")}
+        ${u.actif ? "" : ' <span class="badge st-ECHEC">Verrouillé</span>'}</td></tr>`).join("")}
     </tbody></table></div>`;
   $("#f-util").addEventListener("submit", async e => {
     e.preventDefault(); const f = Object.fromEntries(new FormData(e.target));
@@ -522,6 +530,35 @@ async function pageUtilisateurs() {
 }
 
 // ------------------------------------------------------------------ journal des accès (ADMIN)
+// ------------------------------------------------------------------ mot de passe (tous les rôles)
+async function pageMotDePasse() {
+  contenu.innerHTML = `
+    <h1>Mon mot de passe</h1>
+    <p class="sous-texte">Le nouveau mot de passe doit contenir au moins 10 caractères, dont une minuscule, une majuscule, un chiffre et un caractère spécial.</p>
+    <div class="carte carte-etroite">
+      <form id="form-mdp" class="formulaire-colonne">
+        <label>Mot de passe actuel<input type="password" name="ancien" required autocomplete="current-password" maxlength="72"></label>
+        <label>Nouveau mot de passe<input type="password" name="nouveau" required autocomplete="new-password" minlength="10" maxlength="72"></label>
+        <label>Confirmer le nouveau mot de passe<input type="password" name="confirmation" required autocomplete="new-password" maxlength="72"></label>
+        <p id="erreur-mdp" class="erreur" role="alert"></p>
+        <button class="btn btn-primaire">Changer le mot de passe</button>
+      </form>
+    </div>`;
+  const form = $("#form-mdp"), erreur = $("#erreur-mdp");
+  form.addEventListener("submit", async e => {
+    e.preventDefault();
+    erreur.textContent = "";
+    const f = new FormData(form);
+    if (f.get("nouveau") !== f.get("confirmation")) { erreur.textContent = "La confirmation ne correspond pas au nouveau mot de passe."; return; }
+    if (f.get("nouveau") === f.get("ancien")) { erreur.textContent = "Le nouveau mot de passe doit être différent de l'actuel."; return; }
+    try {
+      await api("/api/auth/mot-de-passe", { method: "PUT", body: { ancien: f.get("ancien"), nouveau: f.get("nouveau") } });
+      form.reset();
+      notifier("Mot de passe changé");
+    } catch (err) { erreur.textContent = err.message; }
+  });
+}
+
 async function pageJournal() {
   contenu.innerHTML = `
     <h1>Journal des accès</h1>
